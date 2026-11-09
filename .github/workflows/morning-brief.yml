@@ -1,1 +1,21 @@
 
+name: ALLTA KOREA Morning Brief
+
+on:
+  schedule:
+    - cron: '0 7 * * *'
+      timezone: 'Asia/Seoul'
+  workflow_dispatch:
+
+jobs:
+  morning-brief:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Get website files
+        uses: actions/checkout@v4
+
+      - name: Check website file
+        run: |
+          test -f index.html
+          echo "ALLTA KOREA website file found"
