@@ -85,4 +85,5 @@ form.addEventListener('submit',async e=>{
 document.getElementById('copyInquiry').addEventListener('click',()=>{if(!question.value.trim()){question.focus();showInquiryStatus('문의 내용을 입력해 주세요.','error');return;}status.dataset.state='';copyText(inquiryText(),status);});
 document.getElementById('copyShare').addEventListener('click',()=>{const msg='☀️ 좋은 아침입니다! 옷 따뜻하게 입으시고 활기찬 월요일 보내세요.\n\n🚢✈️ ALLTA KOREA 모닝브리핑\n📅 2026년 12월 28일 월요일\n📰 물류·경제·부동산·주식·생활·정치·해외·국내외 주요뉴스\n🔗 오늘의 브리핑 한 번에 보기\n오늘자 뉴스레터 웹페이지 게시 필요';copyText(msg,document.getElementById('shareStatus'))});
 
-</script></body></html>
+</script></body><!-- ALLTA Morning Brief publishing connection check: 2026-12-28 -->
+</html>
