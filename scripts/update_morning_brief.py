@@ -3,29 +3,32 @@
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 import concurrent.futures as cf
-import email.utils, html, json, pathlib, re, sys, urllib.parse, urllib.request
+import email.utils, html, json, pathlib, re, sys, urllib.parse, urllib.request, urllib.error, difflib, time
 import xml.etree.ElementTree as ET
 
 BASE="https://euphonious-yeot-3625f0.netlify.app/"
 KST=ZoneInfo("Asia/Seoul")
 NOW=datetime.now(KST)
 CATS=[
-("물류·국제운송","해운 OR 항공화물 OR 수출입 물류 OR 항만 OR 컨테이너","운송 예약 및 실제 선사·항공사 공지를 확인합니다.",6),
-("경제·산업","한국 경제 산업 수출 기업","발주·출고 계획을 점검합니다.",4),
-("부동산","부동산 주택 공급 아파트","공식 발표와 지역별 여건을 확인합니다.",4),
-("주식·금융","코스피 환율 금융 금리","실제 마감값과 외화 결제일을 확인합니다.",4),
-("생활·소비","소비 물가 생활 정책","소비재 수요와 재고 계획을 확인합니다.",4),
-("국내 이슈","국내 사회 기상 교통","업무 일정과 현장 공지를 확인합니다.",4),
-("정치·정책","정부 정책 국회 제도","확정 공식 발표와 시행일을 확인합니다.",4),
-("해외 경제·산업","세계 경제 미국 중국 유럽 무역","해외 거래처의 수요와 거래 조건을 확인합니다.",4),
-("국제 이슈","국제 외교 글로벌 통상","목적지의 최신 공식 공지를 확인합니다.",4)]
+("물류·국제운송","(해운 OR 항공화물 OR 국제물류 OR 항만 OR 컨테이너)","운송 예약 및 실제 선사·항공사 공지를 확인합니다.",6),
+("경제·산업","(수출 OR 산업생산 OR 제조업 OR 경제성장 OR 기업투자)","발주·출고 계획을 점검합니다.",4),
+("부동산","(부동산 OR 주택공급 OR 아파트 OR 전세)","공식 발표와 지역별 여건을 확인합니다.",4),
+("주식·금융","(코스피 OR 환율 OR 금융 OR 금리)","실제 마감값과 외화 결제일을 확인합니다.",4),
+("생활·소비","(소비자물가 OR 소비 OR 생활지원 OR 공공요금)","소비재 수요와 재고 계획을 확인합니다.",4),
+("국내 이슈","(기상청 OR 국내교통 OR 안전관리 OR 교통정책)","업무 일정과 현장 공지를 확인합니다.",4),
+("정치·정책","(정부정책 OR 국회 OR 정책발표 OR 지원사업)","확정 공식 발표와 시행일을 확인합니다.",4),
+("해외 경제·산업","(세계경제 OR 미국경제 OR 중국경제 OR 유럽경제 OR 국제무역)","해외 거래처의 수요와 거래 조건을 확인합니다.",4),
+("국제 이슈","(국제외교 OR 국제정세 OR 글로벌통상 OR 무역협상)","목적지의 최신 공식 공지를 확인합니다.",4)]
 # Headlines and links only; no RSS descriptions or full article text.
 SOURCES=("한국경제","매일경제","서울경제","이데일리","뉴스핌","뉴시스","KBS","MBC","SBS","YTN","한겨레","경향신문","한국일보","동아일보","중앙일보","조선일보","국민일보","코리아쉬핑가제트","해운의소리","물류신문","해사신문","전자신문","더팩트","이투데이","아주경제","산업일보","대한민국 정책브리핑","한국해양진흥공사","해양수산부","국토교통부","Reuters","로이터","파이낸셜뉴스","헤럴드경제","아시아경제")
+SOURCES=SOURCES+("한국경제TV","KBS 뉴스","KBS News","MBC 뉴스","SBS 뉴스","YTN 뉴스","뉴스1","연합뉴스TV","한경","매경이코노미","서울신문","연합인포맥스","한국무역신문","대한민국 정책브리핑","The Korea Herald","Korea JoongAng Daily")
+SOURCE_NAMES={re.sub(r"\s+","",x).casefold() for x in SOURCES}
+ALT_QUERIES=("해운 운임","수출 경제","주택 부동산","환율 금리","생활 소비","기상 교통","정부 정책","해외경제","국제 통상")
 BAD=re.compile(r"단독|광고|협찬|운세|주가 전망|추천주|급등주|종목 추천|사망|살해|총기|테러|폭탄|피살|성폭력|자살|극단적 선택|연예|스포츠|영상|포토")
 def esc(s): return html.escape(str(s),quote=True)
 def clean(s): return re.sub(r"\s+"," ",html.unescape(s or "")).strip()
-def feed(cat):
-    name,q,tip,limit=cat
+def read_feed(cat,q):
+    name,_,tip,limit=cat
     url="https://news.google.com/rss/search?"+urllib.parse.urlencode({"q":q+" when:2d","hl":"ko","gl":"KR","ceid":"KR:ko"})
     req=urllib.request.Request(url,headers={"User-Agent":"ALLTA-Morning-Brief/1.0 (public news links)"})
     with urllib.request.urlopen(req,timeout=18) as resp:
@@ -39,13 +42,25 @@ def feed(cat):
         t=clean(x.findtext("title"))
         if t.endswith(" - "+src): t=t[:-(len(src)+3)].strip()
         link=clean(x.findtext("link"))
-        if not link.startswith("https://news.google.com/") or not any(s in src for s in SOURCES): continue
-        if len(t)<10 or len(t)>100 or BAD.search(t) or not src: continue
+        if not link.startswith("https://news.google.com/") or re.sub(r"\s+","",src).casefold() not in SOURCE_NAMES: continue
+        if len(t)<10 or len(t)>100 or BAD.search(t) or any(c in t for c in ("<",">","\x00")) or not src: continue
         items.append((t,src,dt,link))
     return sorted(items,key=lambda x:x[2],reverse=True)
+def feed(cat):
+    try:
+        result=read_feed(cat,cat[1])
+    except urllib.error.HTTPError as err:
+        if err.code in (403,429):
+            print("Provider declined:",cat[0],err.code);return []
+        result=[]
+    except (TimeoutError,urllib.error.URLError,ET.ParseError):
+        result=[]
+    if result: return result
+    # One alternate query if there was no usable response, not a bypass of access denial.
+    return read_feed(cat,ALT_QUERIES[CATS.index(cat)])
 def collect():
     seen=set(); result=[]
-    with cf.ThreadPoolExecutor(max_workers=9) as pool:
+    with cf.ThreadPoolExecutor(max_workers=4) as pool:
         futures=[pool.submit(feed,c) for c in CATS]
         for cat,f in zip(CATS,futures):
             try: items=f.result()
@@ -54,7 +69,7 @@ def collect():
             picked=[]
             for t,s,d,l in items:
                 key=re.sub(r"[^\w가-힣]","",t).lower()
-                if key in seen or len(picked)>=cat[3]: continue
+                if key in seen or len(picked)>=cat[3] or any(difflib.SequenceMatcher(None,key,k).ratio()>0.88 for k in seen): continue
                 seen.add(key); picked.append((t,s,d,l))
             result.append(picked)
     if sum(map(len,result))<9 or len(result[0])<2 or sum(bool(x) for x in result)<5:
@@ -95,7 +110,7 @@ def render(old,results,now):
     h=re.sub(r'\d{4}\.\d{2}\.\d{2} \| ALLTA KOREA 모닝브리핑',dot+" | ALLTA KOREA 모닝브리핑",h)
     h=replace(h,r'발행 원칙:[^<]*<',f'발행 원칙: {dk} 아침 기준 최근 48시간 공개 뉴스 검색 링크를 수록했습니다. 보도 원문은 개별 확인이 필요하며 미확인 시장수치는 기재하지 않았습니다.<')
     prefix=f"[ALLTA KOREA 모닝브리핑 | {day}]\n\n좋은 아침입니다.\n오늘의 물류·경제 소식을 확인하세요.\n\n"+'\n'.join(f"☑️ {x[2]} ({x[4]})" for x in heads)+"\n\n📰 오늘의 브리핑 한 번에 보기\n"
-    h=replace(h,r'const msg="(?:[^"\\]|\\.)*"\+\(isPublishedShare\?officialShareURL',"const msg="+json.dumps(prefix,ensure_ascii=False)+"+(isPublishedShare?officialShareURL")
+    h=replace(h,r'const msg="(?:[^"\\]|\\.)*"\+\(isPublishedShare\?officialShareURL',"const msg="+json.dumps(prefix,ensure_ascii=False).replace("<",r"\u003c").replace(">",r"\u003e")+"+(isPublishedShare?officialShareURL")
     assert f'<title>ALLTA KOREA 모닝브리핑 | {dot}</title>' in h
     assert h.count('<article id="article-')==len(flat)
     assert all(f'id="category-{i}"' in h for i in range(9))
