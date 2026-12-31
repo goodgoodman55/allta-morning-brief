@@ -1,9 +1,10 @@
 {
   "date": "2027-01-01",
-  "verified_at": "2027-01-01T08:05:02.378399+09:00",
+  "verified_at": "2027-01-01T08:13:48.299364+09:00",
   "url": "https://euphonious-yeot-3625f0.netlify.app/?date=2027-01-01",
   "article_count": 16,
-  "source_blob_sha": "05d2099cba421c7f5ff2f8d71a31c0f47d1b377f",
+  "source_blob_sha": "9d09510f824700701d470f42b878a3d7e1b71619",
   "share_text": "[ALLTA KOREA 모닝브리핑 | 1월 1일]\n\n좋은 아침입니다.\n2027년 새해 복 많이 받으십시오.\n올해도 귀사의 발전과 성공을 기원합니다.\n\n☑️ 북극항로 시범운항 확대 추진\n☑️ 12월 소비자물가 전년 대비 2.9% 상승\n☑️ 인도·중동·유럽 경제회랑 재추진\n\n📰 오늘의 브리핑 한 번에 보기\nhttps://euphonious-yeot-3625f0.netlify.app/?date=2027-01-01\n\n🚢✈️ 항공·해상 수출입 물류 문의\n㈜올타코리아\nONE STOP GLOBAL SERVICE\n☎ 02-2038-8599\n수입 ✉  import@alltakorea.co.kr\n수출 ✉ export@alltakorea.co.kr",
-  "verification": "Public HTTP, source/date match, article IDs, internal anchors, OG metadata, actual PNG dimensions and inquiry form; actual Kakao UI/clipboard and inquiry submission not tested."
+  "verification": "Public HTTP, source/date match, article IDs, internal anchors, OG metadata, actual PNG dimensions and inquiry form; actual Kakao UI/clipboard and inquiry submission not tested. FAQ bank and static FAQ match public source; date rotation locally unit-tested for 14 days.",
+  "faq_count": 56
 }
