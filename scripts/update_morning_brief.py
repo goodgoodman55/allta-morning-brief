@@ -79,6 +79,19 @@ def replace(h,pattern,value):
     h,n=re.subn(pattern,lambda _:value,h,count=1,flags=re.S)
     if n!=1: raise RuntimeError("Template marker missing: "+pattern[:90])
     return h
+def rotate_faq(h,now):
+    """Render today's four questions from the FAQ bank embedded in the page."""
+    m=re.search(r'<script type="application/json" id="faq-bank">(.*?)</script>',h,re.S)
+    if not m: raise RuntimeError("FAQ bank missing")
+    groups=json.loads(m.group(1))
+    if len(groups)<14 or any(len(g)!=4 for g in groups): raise RuntimeError("FAQ bank incomplete")
+    if len({q for group in groups for q,a in group})!=sum(map(len,groups)): raise RuntimeError("Repeated FAQ questions")
+    day=(now.date()-datetime(2027,1,1).date()).days
+    group=groups[day%len(groups)]
+    date=now.date().isoformat()
+    details="".join(f'<details><summary>{esc(q)}</summary><p>{esc(a)}</p></details>' for q,a in group)
+    return replace(h,r'<div id="faq-items" data-faq-date="[^"]*">.*?</div>',f'<div id="faq-items" data-faq-date="{date}">{details}</div>')
+
 def render(old,results,now):
     date=now.date().isoformat(); dot=date.replace("-","."); dk=f"{now.year}년 {now.month}월 {now.day}일"; day=f"{now.month}월 {now.day}일"; wd="월화수목금토일"[now.weekday()]+"요일"; url=BASE+"?date="+date
     flat=[]; sections=[]
@@ -97,6 +110,7 @@ def render(old,results,now):
     h=replace(h,r'<div id="essentials".*?</section></div>',f'<div id="essentials" class="intro-grid"><section class="focus"><div class="red">오늘의 ALLTA 물류 인사이트 · 편집 의견</div><h2>오늘의 운송 계획과<br>공식 공지를 점검하세요.</h2><p>최신 공개 뉴스 링크를 모았습니다. 상세 사실 및 실제 운임은 원문과 고객별 조건으로 확인하세요.</p></section><section class="top-list"><h2>오늘의 주요 뉴스 링크</h2>{tophtml}</section></div>')
     h=replace(h,r'<section class="checklist">.*?</section>','<section class="checklist"><h2>오늘의 물류 실무 체크리스트</h2><div class="checks">'+''.join('<label><input type="checkbox"><span>'+esc(t)+'</span></label>' for t in ("선복 및 항공화물 예약 확인","수출입 일정 확인","실제 적용 운임 확인","최신 공식 공지 확인","외화 결제 일정 확인","거래처 출고 계획 확인"))+'</div></section>')
     h=replace(h,r'<section id="category-0".*?(?=<section class="qa" id="qa">)',"".join(sections))
+    h=rotate_faq(h,now)
     h=replace(h,r'<title>[^<]*</title>',f'<title>ALLTA KOREA 모닝브리핑 | {dot}</title>')
     h=replace(h,r'<meta name="description" content="[^"]*">',f'<meta name="description" content="올타코리아 {dk} 물류 중심 뉴스 링크 모음">')
     for attr,name in (("property","og:title"),("name","twitter:title")):
@@ -123,6 +137,8 @@ def main():
     if "--self-test" in sys.argv:
         sample=[[(f"TEST {i}-{j} 기사 제목", "TEST", NOW, "https://news.google.com/rss/articles/test") for j in range(2)] for i in range(9)]
         assert "TEST" in render(old,sample,NOW)
+        faq_days=[re.search(r'<div id="faq-items"[^>]*>(.*?)</div>',rotate_faq(old,NOW+timedelta(days=i)),re.S).group(1) for i in range(14)]
+        assert len(set(faq_days))==14 and all(x.count("<details>")==4 for x in faq_days)
         print("Template self-test passed; no file written"); return
     if "--probe" in sys.argv:
         results=collect(); print("Live source check:",sum(map(len,results)),"recent links"); return
